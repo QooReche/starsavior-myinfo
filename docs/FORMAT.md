@@ -17,6 +17,13 @@
 
 시험: `powershell -NoProfile -ExecutionPolicy Bypass -File tests/unlock_test.ps1`. 캡처·계정 정보 없이 내장 C#을 컴파일해 합성 해독 목록과 Export를 확인함.
 
+## 빌드 27103103 (2026-12-03) 스키마 대조
+
+12/03 패치 후 해독 실패(LOGIN_ACK 필드 해독 중 ArgumentOutOfRangeException, UserData #53 목록의 문자열에서 본문 끝 초과). 게임 흐름 gaps=0 이라 통신 손상이 아니라 형식 변경.
+- `schema_diff`(26752678 내장 ↔ 27103103 생성): **UserData #51 클래스에 bool 필드가 8번째로 추가**(10→11필드, 뒤의 `List<int>`·`List<…>` 가 한 칸씩 밀림). enum 은 기존 값 그대로, 끝에 추가만(오류 코드 2124, 스탯 99·100 = NST_RATE_SPEED_GAUGE_UP/REDUCE). Export 는 #51 을 읽지 않음.
+- 내장 스키마를 static-data `decompiled/`(27103103)에서 다시 만들고 `$BuildLabel` 을 27103103 으로 바꿈. 설치본 buildid 27106609 는 같은 날 리소스 갱신으로 DLL 10개가 27103103 과 같음(static-data `check_build.py`).
+- 확인: 실패했던 실제 캡처를 `-Pcap` 으로 다시 해독해 끝까지 소비·구원자 목록 생성, 파티 네비게이터 `myinfo_reco.profile` 로 전원 매핑·계산(두 레이시 1049·1064 각각의 키). 캡처·결과 파일은 저장소 밖에서 확인 후 삭제.
+
 ## 빌드 26752678 (2026-11-21) 스키마 대조
 
 결론: **LOGIN_ACK(403) 직렬화 형식은 26610546 과 같음.** 필드 추가·삭제·형식·순서·enum/value 구분·enum 값 차이 0. 내장 스키마는 26752678 디컴파일에서 다시 만들었고(새 난독 이름) `$BuildLabel` 을 26752678 로 바꿈. 해독 결과는 옛 스키마와 같음.
