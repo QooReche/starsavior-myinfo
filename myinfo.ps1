@@ -197,6 +197,7 @@ function Record-GameState([string]$Phase) {
         try {
             $started = $proc.StartTime.ToUniversalTime()
             DiagAdd ('game ' + $Phase + ' PID=' + $proc.Id + ' start=' + $started.ToString('o'))
+            if ($Phase -eq 'end') { DiagAdd ('game uptime-at-end=' + [int]([DateTime]::UtcNow - $started).TotalSeconds + 's') }
             if ($Phase -eq 'end') {
                 $gameBuild = $null; try { $gameBuild = Get-GameBuildId $proc.Path } catch { }
                 if ($gameBuild) { DiagAdd ('game build=' + $gameBuild + ' (도구 스키마 ' + $BuildLabel + $(if ($gameBuild -ne $BuildLabel) { ', 다름' } else { '' }) + ')') }
@@ -211,14 +212,26 @@ function Record-GameState([string]$Phase) {
             DiagAdd ('game TCP count=' + $connections.Count)
             foreach ($c in $connections) {
                 $script:GameConnected = $true
+                if ($c.State -eq 'Established' -and [int]$c.RemotePort -ge 9300 -and [int]$c.RemotePort -le 9400) { $script:GameServerConnected = $true }
                 DiagAdd ('game TCP PID=' + $c.OwningProcess + ' local=[' + $c.LocalAddress + ']:' + $c.LocalPort + ' remote=[' + $c.RemoteAddress + ']:' + $c.RemotePort + ' state=' + $c.State)
             }
         } catch { DiagAdd ('game TCP query-failed: ' + $_.Exception.GetType().Name) }
+        DiagAdd ('game server-connection(9300-9400 established)=' + $script:GameServerConnected)
     }
+}
+# 게임이 게임 서버(9300~9400)에 접속했는지. 로비 전에 Enter 를 누르면 접속 전이라 통신이 하나도 기록되지 않는다(12/09 제보).
+function Test-GameServerConnected {
+    try {
+        $ids = @(Get-Process -Name StarSavior -ErrorAction Stop | ForEach-Object { $_.Id })
+        if ($ids.Count -eq 0) { return $false }
+        $hit = @(Get-NetTCPConnection -State Established -ErrorAction Stop | Where-Object { $ids -contains [int]$_.OwningProcess -and [int]$_.RemotePort -ge 9300 -and [int]$_.RemotePort -le 9400 })
+        return ($hit.Count -gt 0)
+    } catch { return $true }   # 확인 못 하면 막지 않는다
 }
 function Get-FailureGuidance {
     if ($script:GamePreexisting) { return '게임을 완전히 종료한 뒤 다시 해 주세요' }
     if (-not $Pcap -and -not $script:GameSeen) { return '게임을 켜서 로비까지 들어간 뒤, 이 안내가 떠 있는 PowerShell 창(관리자 창)에서 Enter를 눌러 주세요(게임 화면에서 누르는 것이 아님)' }
+    if (-not $Pcap -and [SsMyInfo]::GameFlows -eq 0 -and -not $script:GameServerConnected) { return '게임이 서버에 접속하기 전에 Enter 를 누른 것 같습니다. 게임을 완전히 종료한 뒤 도구를 처음부터 다시 실행하고, 로그인해서 로비 화면이 뜬 다음에 이 창에서 Enter 를 눌러 주세요. 그래도 같으면 바탕화면 내정보_진단.txt 내용을 아카라이브 원글 댓글로 남겨 주세요' }
     if (-not $Pcap -and [SsMyInfo]::GameFlows -eq 0) { return '게임 서버 통신이 기록되지 않았습니다. 게임 업데이트로 서버 포트가 바뀌었을 수 있어 도구 갱신이 필요합니다. 바탕화면 내정보_진단.txt 내용을 아카라이브 원글 댓글로 남겨 주세요' }
     if ([SsMyInfo]::LoginAckFailed -and [SsMyInfo]::CaptureDamaged) { return '통신 기록 일부가 깨졌을 수 있습니다. 다운로드·방송 송출 등 통신을 많이 쓰는 프로그램을 잠시 멈추고, 게임을 완전히 종료한 뒤 도구를 처음부터 한 번 더 실행해 주세요. 그래도 실패하면 바탕화면 내정보_진단.txt 내용을 아카라이브 원글 댓글로 남겨 주세요' }
     return '게임 업데이트로 도구 갱신이 필요할 수 있습니다. 바탕화면 내정보_진단.txt 내용을 아카라이브 원글 댓글로 남겨 주세요'
@@ -227,7 +240,7 @@ function Get-FailureGuidance {
 
 $work = Join-Path $env:TEMP 'ss_myinfo'
 $etl = ''; $pcapPath = $Pcap; $keepCap = $false; $script:CaptureActive = $false
-$script:GamePids = @{}; $script:GameSeen = $false; $script:GamePreexisting = $false; $script:GameConnected = $false
+$script:GamePids = @{}; $script:GameSeen = $false; $script:GamePreexisting = $false; $script:GameConnected = $false; $script:GameServerConnected = $false
 if (-not $Pcap) { Clear-ExpiredCaptures $work }   # -Pcap 재분석 때 입력 파일을 지우지 않게
 try { Validate-Inputs } catch { Fail $_.Exception.Message }
 
@@ -1147,9 +1160,16 @@ try {
             $t0 = Get-Date
             while (-not (Test-Path $StopFile) -and ((Get-Date) - $t0).TotalMinutes -lt 15) { Start-Sleep -Milliseconds 500 }
         } else {
+            $earlyWarned = $false
             while ($true) {
                 [void](Read-Host '▶ 게임 실행을 확인하고 로비까지 들어갔다면 여기서 Enter')
                 $running = @(Get-Process -Name StarSavior -ErrorAction SilentlyContinue).Count -gt 0
+                if ($running -and -not $earlyWarned -and -not (Test-GameServerConnected)) {
+                    $earlyWarned = $true
+                    Say '아직 게임이 서버에 접속하지 않은 것 같습니다. 로그인해서 로비 화면이 뜬 뒤에 다시 Enter 를 눌러 주세요.' 'Yellow'
+                    Say '  (로비가 이미 떠 있는데 계속 이 안내가 나오면 한 번 더 Enter — 그대로 진행합니다)'
+                    continue
+                }
                 if ($running) { Say 'Enter 확인했습니다! 게임 실행 확인됨 → 내 정보를 가져오는 중입니다. 창을 닫지 말고 잠시 기다려 주세요.' 'Green'; break }
                 Say '게임이 아직 실행되지 않은 것 같습니다. 게임을 실행해 로비까지 들어간 뒤 다시 Enter를 눌러 주세요.' 'Yellow'
                 Say '  (게임을 이미 켰는데 이 안내가 계속 나오면 그냥 한 번 더 Enter — 그대로 진행합니다)'
