@@ -17,6 +17,11 @@
 
 시험: `powershell -NoProfile -ExecutionPolicy Bypass -File tests/unlock_test.ps1`. 캡처·계정 정보 없이 내장 C#을 컴파일해 합성 해독 목록과 Export를 확인함.
 
+## 빌드 27438453 (2026-12-17) 스키마 대조
+
+- `gen_schema` 를 27103103·27438453 디컴파일로 각각 만들어 `schema_diff`: 95개 클래스·28개 enum 차이 0. 바뀐 DLL 5개 중 NKC·Assembly-CSharp·NKM.Templets·Star.Templets 는 정규화 비교 차이 0, NKM 은 전투 피해 계산만 바뀜. 서버 목록(NKC) 변화 없음.
+- 구조는 같지만 난독화 이름이 빌드마다 바뀌고 내장 스키마의 `build` 값을 시험이 `$BuildLabel` 과 대조하므로, 내장 스키마를 27438453 디컴파일에서 다시 만들고 `$BuildLabel` 을 27438453 으로 바꿈. 시험 4종(gen_schema·schema_roundtrip·unlock·offload_length) 통과.
+
 ## 빌드 27103103 (2026-12-03) 스키마 대조
 
 12/03 패치 후 해독 실패(LOGIN_ACK 필드 해독 중 ArgumentOutOfRangeException, UserData #53 목록의 문자열에서 본문 끝 초과). 게임 흐름 gaps=0 이라 통신 손상이 아니라 형식 변경.
