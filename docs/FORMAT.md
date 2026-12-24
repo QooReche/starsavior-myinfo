@@ -17,6 +17,13 @@
 
 시험: `powershell -NoProfile -ExecutionPolicy Bypass -File tests/unlock_test.ps1`. 캡처·계정 정보 없이 내장 C#을 컴파일해 합성 해독 목록과 Export를 확인함.
 
+## 빌드 27623727 (2026-12-24) 스키마 대조
+
+- 27438453 내장 ↔ 27623727 생성 `schema_diff`: 95개 클래스·28개 enum 차이 0. 게임 코드 변경은 `NKM`(전투)뿐.
+- 설치본 `Bs.ServerLibrary.dll`(2026-12-04 파일, SHA256 `52c07bb6d5b598f5db50753e98385065ec8cfb6c216a372655c3fee381bebffd`, 아래 11/21 값과 다름)을 다시 디컴파일해 XOR 키 4개·프레임 표식·1024B 초과 LZ4 frame·varint 가 해독기와 같음을 확인함.
+- 내장 스키마를 27623727 디컴파일에서 다시 만들고 `$BuildLabel` 을 27623727 로 바꿈.
+- 이 빌드의 실제 계정 캡처 해독은 확인하지 못함(미확인).
+
 ## 빌드 27438453 (2026-12-17) 스키마 대조
 
 - `gen_schema` 를 27103103·27438453 디컴파일로 각각 만들어 `schema_diff`: 95개 클래스·28개 enum 차이 0. 바뀐 DLL 5개 중 NKC·Assembly-CSharp·NKM.Templets·Star.Templets 는 정규화 비교 차이 0, NKM 은 전투 피해 계산만 바뀜. 서버 목록(NKC) 변화 없음.
